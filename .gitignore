@@ -1,0 +1,18 @@
+# Local Python and IDE files
+.venv/
+.idea/
+__pycache__/
+*.py[cod]
+
+# Local credentials
+.env
+.env.*
+!.env.example
+
+# Downloaded and prepared telemetry
+/cache/
+/data/
+
+# Trained model checkpoints
+*.pt
+*.pth

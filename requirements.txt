@@ -1,0 +1,7 @@
+fastf1==3.8.3
+pandas==2.3.3
+numpy==1.26.4
+matplotlib==3.11.1
+seaborn==0.13.2
+statsmodels==0.14.6
+scipy==1.15.3
