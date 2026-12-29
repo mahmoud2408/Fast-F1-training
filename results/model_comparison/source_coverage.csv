@@ -11,5 +11,6 @@ ARIMAX (hybrid baseline),results/hybrid_modeling/comparison/comparison_predictio
 ARIMA + LSTM,results/hybrid_modeling/comparison/comparison_predictions.csv,7492,7411,81
 ARIMAX + LSTM,results/hybrid_modeling/comparison/comparison_predictions.csv,7492,7411,81
 ARIMA + Deep LSTM,results/arima_deep_lstm_modeling/test_predictions.csv,7492,7411,81
+50/50 Ensemble,results/ensemble_modeling/test_predictions.csv,7492,7411,81
 Seq2Seq LSTM,results/seq2seq_modeling/test_predictions.csv,7411,7411,0
 Persistence,results/lstm_modeling/comparison/comparison_predictions.csv,7492,7411,81

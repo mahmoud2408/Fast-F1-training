@@ -19,6 +19,7 @@ The pipeline processes real [FastF1](https://github.com/theOehrly/Fast-F1) telem
 | `attention_modeling/` | Optional LSTM with temporal attention |
 | `hybrid_modeling/` | Optional ARIMA and ARIMAX forecasting with LSTM corrections |
 | `arima_deep_lstm_modeling/` | Optional ARIMA forecasting with a two-layer LSTM correction |
+| `ensemble_modeling/` | Fixed 50/50 combination of saved ARIMA + Deep LSTM and Deep LSTM forecasts |
 | `model_comparison/` | Cross-model tables and figures generated from saved forecasts |
 | `data/` | CSV inputs shared by the analysis modules |
 | `results/` | Analysis tables |
@@ -86,6 +87,8 @@ See [the xLSTM module guide](xlstm_modeling/README.md) to compare sLSTM, mLSTM, 
 The [Seq2Seq](seq2seq_modeling/README.md), [attention](attention_modeling/README.md), and [hybrid](hybrid_modeling/README.md) modules reuse the prepared telemetry and write to separate output directories.
 
 The [ARIMA + Deep LSTM experiment](arima_deep_lstm_modeling/README.md) shares the original hybrid's inputs and evaluation protocol.
+
+The [50/50 forecast ensemble](ensemble_modeling/README.md) combines saved ARIMA + Deep LSTM and Deep LSTM predictions.
 
 The [model comparison report](model_comparison/README.md) builds shared-target tables and figures from the saved forecasts.
 
