@@ -17,6 +17,9 @@ The pipeline processes real [FastF1](https://github.com/theOehrly/Fast-F1) telem
 | `xlstm_modeling/` | Optional sLSTM, mLSTM, and mixed xLSTM speed forecasting |
 | `seq2seq_modeling/` | Optional multi-step LSTM encoder-decoder |
 | `attention_modeling/` | Optional LSTM with temporal attention |
+| `cnn_lstm_modeling/` | Optional causal temporal CNN with a forward LSTM |
+| `cnn_bilstm_modeling/` | Optional causal temporal CNN with a bidirectional LSTM |
+| `spatial_cnn_bilstm_modeling/` | Full-lap speed profiles on a fixed grid of 576 track positions |
 | `hybrid_modeling/` | Optional ARIMA and ARIMAX forecasting with LSTM corrections |
 | `arima_deep_lstm_modeling/` | Optional ARIMA forecasting with a two-layer LSTM correction |
 | `ensemble_modeling/` | Fixed 50/50 combination of saved ARIMA + Deep LSTM and Deep LSTM forecasts |
@@ -91,4 +94,8 @@ The [ARIMA + Deep LSTM experiment](arima_deep_lstm_modeling/README.md) shares th
 The [50/50 forecast ensemble](ensemble_modeling/README.md) combines saved ARIMA + Deep LSTM and Deep LSTM predictions.
 
 The [model comparison report](model_comparison/README.md) builds shared-target tables and figures from the saved forecasts.
+
+The [CNN-LSTM](cnn_lstm_modeling/README.md) and [CNN-BiLSTM](cnn_bilstm_modeling/README.md) experiments share the same temporal convolution and evaluation protocol.
+
+The [spatial CNN-BiLSTM](spatial_cnn_bilstm_modeling/README.md) predicts an entire lap profile from track geometry and tyre context.
 

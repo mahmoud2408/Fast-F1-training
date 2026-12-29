@@ -36,12 +36,15 @@ class SpeedLSTM(nn.Module):
         nn.init.zeros_(self.head.weight)
         nn.init.zeros_(self.head.bias)
 
-    def forward(self, history: torch.Tensor) -> torch.Tensor:
+    def speed_correction(self, history: torch.Tensor) -> torch.Tensor:
         _, (hidden, _) = self.lstm(history)
         # Use the final state of each direction in the top layer.
         summary = hidden[-self.directions:].transpose(0, 1).flatten(start_dim=1)
+        return self.head(summary).squeeze(-1)
+
+    def forward(self, history: torch.Tensor) -> torch.Tensor:
         # Add the learned correction to the selected speed baseline.
-        return history[:, -1, self.baseline_feature] + self.head(summary).squeeze(-1)
+        return history[:, -1, self.baseline_feature] + self.speed_correction(history)
 
 
 @torch.inference_mode()
