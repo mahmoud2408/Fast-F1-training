@@ -10,7 +10,7 @@ Omit the optional label or change it to match the saved session.
 
 ## What is compared
 
-- **Common targets at 0.1 s.** LSTM, BiLSTM, Deep LSTM, sLSTM, mLSTM, xLSTM, LSTM with attention, Seq2Seq at its first horizon, both hybrids, their two statistical baselines, and persistence. Predictions are joined on lap ID, race lap number, and target time rounded to six decimal places. Observed speeds and persistence predictions must agree across the matched files. The report recalculates MAE, RMSE, and R² on their intersection. Lower error is better. A model can rank differently under MAE and RMSE.
+- **Common targets at 0.1 s.** LSTM, BiLSTM, Deep LSTM, sLSTM, mLSTM, xLSTM, LSTM with attention, Seq2Seq at its first horizon, ARIMA + LSTM, ARIMAX + LSTM, ARIMA + Deep LSTM, the two statistical baselines, and persistence. Predictions are joined on lap ID, race lap number, and target time rounded to six decimal places. Observed speeds and persistence predictions must agree across the matched files. The report recalculates MAE, RMSE, and R² on their intersection. Lower error is better. A model can rank differently under MAE and RMSE.
 - **Seq2Seq by horizon.** Predictions for each future step are compared with the last observed speed at that forecast origin. This uses the saved Seq2Seq forecasts for all available horizons.
 - **Historical ARIMA and ARIMAX.** The track section and held-out lap experiments retain their original scores. Those runs only saved aggregate scores for both models, so the report lists them by protocol and leaves them out of the matched ranking. The ARIMA and ARIMAX baselines saved by the hybrid module do have point-by-point forecasts and appear in the matched comparison.
 

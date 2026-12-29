@@ -20,6 +20,7 @@ COLORS = {
     "Seq2Seq LSTM": "#7654a1",
     "ARIMA + LSTM": "#b45d24",
     "ARIMAX + LSTM": "#b45d24",
+    "ARIMA + Deep LSTM": "#b45d24",
     "ARIMA (hybrid baseline)": "#52667a",
     "ARIMAX (hybrid baseline)": "#52667a",
     "Persistence": "#8f9ba7",

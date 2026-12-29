@@ -38,6 +38,7 @@ SOURCES = {
         "ARIMA + LSTM": "arima_lstm_speed_kmh",
         "ARIMAX + LSTM": "arimax_lstm_speed_kmh",
     },
+    "arima_deep_lstm_modeling/test_predictions.csv": {"ARIMA + Deep LSTM": PREDICTED},
 }
 SEQUENCE_SOURCE = "seq2seq_modeling/test_predictions.csv"
 HISTORICAL_SCORES = "arima_modeling/arima_vs_arimax_ablation.csv"
