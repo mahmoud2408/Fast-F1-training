@@ -99,7 +99,7 @@ def make_profiles(
     return LapProfiles(np.asarray(inputs, dtype=np.float32), np.asarray(speeds, dtype=np.float32), metadata)
 
 
-def prepare_profiles(data_dir: Path) -> ProfileExperiment:
+def load_profile_data(data_dir: Path) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     arima = data_dir / "arima"
     lap_keys = ["LapID", "LapNumber", "Driver", "Year", "GrandPrix", "Session"]
     raw = pd.read_csv(
@@ -120,16 +120,20 @@ def prepare_profiles(data_dir: Path) -> ProfileExperiment:
     metadata["FreshTyre"] = metadata["FreshTyre"].astype(str).str.lower().map({"true": 1.0, "false": 0.0})
     if metadata["FreshTyre"].isna().any():
         raise ValueError("FreshTyre must contain boolean values.")
-    split_metadata = split_laps(metadata)
-    reference = split_metadata["train"].sort_values("LapTime_s").iloc[0]
-    distance, geometry = track_features(raw.loc[raw["LapID"].eq(reference.LapID)])
-
     telemetry = pd.read_csv(
         arima / "reference_driver_all_laps_interpolated_telemetry.csv",
         usecols=["LapID", "Distance", "Speed"],
     )
     if not np.isfinite(telemetry[["Distance", "Speed"]]).all().all():
         raise ValueError("Distance and speed samples must be finite.")
+    return raw, metadata, telemetry
+
+
+def prepare_profiles(data_dir: Path) -> ProfileExperiment:
+    raw, metadata, telemetry = load_profile_data(data_dir)
+    split_metadata = split_laps(metadata)
+    reference = split_metadata["train"].sort_values("LapTime_s").iloc[0]
+    distance, geometry = track_features(raw.loc[raw["LapID"].eq(reference.LapID)])
     splits = {name: make_profiles(laps, telemetry, distance, geometry)
               for name, laps in split_metadata.items()}
     train = splits["train"]

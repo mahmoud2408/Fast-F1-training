@@ -40,7 +40,11 @@ def parse_args():
     parser.add_argument("--gp", type=str, default="Italian Grand Prix", help='Grand Prix name')
     parser.add_argument("--session", type=str, default="R", help='Session type (R, Q, FP1, FP2, FP3, S...)')
     parser.add_argument("--driver", type=str, default="HAM", help='Reference driver for telemetry and track geometry')
-    return parser.parse_args()
+    parser.add_argument("--output-dir", help="Save a separate prepared session directory (pipeline mode).")
+    args = parser.parse_args()
+    if args.output_dir and args.mode != "pipeline":
+        parser.error("--output-dir is only available in pipeline mode.")
+    return args
 
 
 def run_pipeline(args):
@@ -48,7 +52,8 @@ def run_pipeline(args):
     from session import load_session
 
     YEAR, GP, SESSION, DRIVER = args.year, args.gp, args.session, args.driver
-    output_dir = OUTPUT_DIR
+    output_dir = args.output_dir or OUTPUT_DIR
+    figures_dir = os.path.join(output_dir, "figures") if args.output_dir else FIGURES_DIR
     os.makedirs(output_dir, exist_ok=True)
 
     print('Starting data extraction, cleaning, and feature engineering...')
@@ -119,7 +124,7 @@ def run_pipeline(args):
             f"Reconstructed 2D geometry. Estimated length: {meta_track['track_length_m']:.2f} m")
 
         # Plot the raw telemetry channels for the thesis section on data sources.
-        os.makedirs(FIGURES_DIR, exist_ok=True)
+        os.makedirs(figures_dir, exist_ok=True)
         print('Plotting samples from the raw telemetry...')
 
         channels = [
@@ -141,7 +146,7 @@ def run_pipeline(args):
             f"{int(lap_fastest_id)} ({GP} {YEAR}, {len(df_lap_reference)} samples)"
         )
         plt.tight_layout()
-        path_channels = os.path.join(FIGURES_DIR, 'raw_telemetry_channels.png')
+        path_channels = os.path.join(figures_dir, 'raw_telemetry_channels.png')
         plt.savefig(path_channels, dpi=150)
         plt.close(fig)
         print(f"   {path_channels}")
@@ -159,7 +164,7 @@ def run_pipeline(args):
         )
         ax.grid(alpha=0.3)
         plt.tight_layout()
-        path_pos = os.path.join(FIGURES_DIR, 'raw_position_samples.png')
+        path_pos = os.path.join(figures_dir, 'raw_position_samples.png')
         plt.savefig(path_pos, dpi=150)
         plt.close(fig)
         print(f"   {path_pos}")

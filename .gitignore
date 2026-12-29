@@ -16,3 +16,4 @@ __pycache__/
 # Trained model checkpoints
 *.pt
 *.pth
+/runs/

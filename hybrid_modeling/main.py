@@ -12,7 +12,7 @@ if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from hybrid_modeling.statistical import CURRENT_BASELINE, NEXT_BASELINE, add_exogenous, fit_baseline
-from lstm_modeling.main import ROOT, argument_parser, prepare_experiment, run_model, save_comparison
+from lstm_modeling.main import argument_parser, prepare_experiment, run_model, save_comparison
 from lstm_modeling.model import SpeedLSTM
 from lstm_modeling.telemetry import load_telemetry, split_laps
 
@@ -68,15 +68,15 @@ def main() -> None:
         list(LABELS), "all", "Forecast speed 0.1 s ahead with ARIMA or ARIMAX and an LSTM correction.",
     )
     torch.set_num_threads(args.threads)
-    data_dir = ROOT / "data"
+    data_dir = args.data_dir
     telemetry = load_telemetry(data_dir)
     names = list(LABELS) if args.model == "all" else [args.model]
     if "arimax-lstm" in names:
         telemetry = add_exogenous(telemetry, data_dir)
     splits = split_laps(telemetry)
 
-    results = ROOT / "results" / "hybrid_modeling"
-    figures = ROOT / "figures" / "hybrid_modeling"
+    results = args.output_dir / "results" / "hybrid_modeling"
+    figures = args.output_dir / "figures" / "hybrid_modeling"
     if args.model == "all":
         results /= "comparison"
         figures /= "comparison"

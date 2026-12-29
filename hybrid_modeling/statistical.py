@@ -113,3 +113,24 @@ def fit_baseline(
         trend="n",
     ).fit(method_kwargs={"maxiter": 100})
     return StatisticalBaseline(fitted, speed_mean, columns, mean, scale)
+
+
+def restore_baseline(config: dict) -> StatisticalBaseline:
+    columns = config["statistical_exogenous"]
+    # Create the statsmodels state-space specification, then load the saved
+    # coefficients by name. The placeholder series is never used for forecasts.
+    order = tuple(config["statistical_order"])
+    size = 2 + sum(order)
+    exog = np.repeat(np.arange(size, dtype=float)[:, None], len(columns), axis=1)
+    specification = ARIMA(
+        np.zeros(size),
+        exog=exog if columns else None,
+        order=order,
+        trend="n",
+    )
+    saved = config["statistical_parameters"]
+    fitted = specification.filter([saved[name] for name in specification.param_names])
+    return StatisticalBaseline(
+        fitted, config["statistical_speed_mean"], columns,
+        np.asarray(config["exogenous_mean"]), np.asarray(config["exogenous_scale"]),
+    )

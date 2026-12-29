@@ -24,7 +24,7 @@ class Windows:
         return self.targets["ObservedSpeed_kmh"].to_numpy()
 
 
-def load_telemetry(data_dir: Path) -> pd.DataFrame:
+def load_telemetry(data_dir: Path, *, downsample_factor: int = DOWNSAMPLE_FACTOR) -> pd.DataFrame:
     arima_dir = data_dir / "arima"
     telemetry = pd.read_csv(
         arima_dir / "reference_driver_all_laps_interpolated_telemetry.csv",
@@ -44,7 +44,7 @@ def load_telemetry(data_dir: Path) -> pd.DataFrame:
         raise ValueError("Interpolated telemetry contains missing or non-finite values.")
 
     telemetry = telemetry.sort_values(["LapNumber", "LapID", "Time_s"])
-    sampled = telemetry.groupby("LapID").cumcount().mod(DOWNSAMPLE_FACTOR).eq(0)
+    sampled = telemetry.groupby("LapID").cumcount().mod(downsample_factor).eq(0)
     return telemetry.loc[sampled].reset_index(drop=True)
 
 

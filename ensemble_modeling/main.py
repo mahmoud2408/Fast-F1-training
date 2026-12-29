@@ -41,6 +41,10 @@ def build_ensemble(results: Path) -> pd.DataFrame:
     columns = [OBSERVED, PERSISTENCE, "PredictedSpeed_kmh"]
     hybrid = read_predictions(results / "arima_deep_lstm_modeling/test_predictions.csv", columns)
     deep = read_predictions(results / "lstm_modeling/comparison/deep-lstm/test_predictions.csv", columns)
+    return blend_predictions(hybrid, deep)
+
+
+def blend_predictions(hybrid: pd.DataFrame, deep: pd.DataFrame) -> pd.DataFrame:
     common = hybrid.index.intersection(deep.index)
     if common.empty:
         raise ValueError("The two models have no common lap and time targets.")
@@ -63,9 +67,10 @@ def build_ensemble(results: Path) -> pd.DataFrame:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--session-label", default="", help="Optional session name displayed in the figure.")
+    parser.add_argument("--output-dir", type=Path, default=ROOT, help="Parent of results/ and figures/.")
     args = parser.parse_args()
 
-    results = ROOT / "results"
+    results = args.output_dir / "results"
     aligned = build_ensemble(results)
     all_scores = test_metrics(aligned, MODEL_COLUMNS).sort_values("MAE_kmh")
     by_lap = pd.concat([
@@ -85,7 +90,7 @@ def main() -> None:
         project_scores = test_metrics(subset, MODEL_COLUMNS).sort_values("MAE_kmh")
 
     tables = results / "ensemble_modeling"
-    figures = ROOT / "figures" / "ensemble_modeling"
+    figures = args.output_dir / "figures" / "ensemble_modeling"
     tables.mkdir(parents=True, exist_ok=True)
     figures.mkdir(parents=True, exist_ok=True)
     aligned.reset_index().to_csv(tables / "test_predictions.csv", index=False)

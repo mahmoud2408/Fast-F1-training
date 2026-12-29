@@ -52,7 +52,13 @@ def argument_parser(model_names: list[str], default: str) -> argparse.ArgumentPa
     parser.add_argument("--hidden-size", type=positive_integer, default=32)
     parser.add_argument("--batch-size", type=positive_integer, default=256)
     parser.add_argument("--threads", type=positive_integer, default=2, help="CPU threads for PyTorch.")
+    add_io_arguments(parser)
     return parser
+
+
+def add_io_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--data-dir", type=Path, default=ROOT / "data")
+    parser.add_argument("--output-dir", type=Path, default=ROOT, help="Parent of results/ and figures/.")
 
 
 def build_lstm(name: str, feature_count: int, hidden_size: int, lookback: int):
@@ -225,9 +231,9 @@ def run_experiment(
     root_model: str | None = None,
 ) -> None:
     torch.set_num_threads(args.threads)
-    data = prepare_experiment(args.lookback)
-    results = ROOT / "results" / output_module
-    figures = ROOT / "figures" / output_module
+    data = prepare_experiment(args.lookback, splits=split_laps(load_telemetry(args.data_dir)))
+    results = args.output_dir / "results" / output_module
+    figures = args.output_dir / "figures" / output_module
     if args.model != "all":
         if args.model != root_model:
             results /= args.model

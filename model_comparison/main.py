@@ -15,7 +15,7 @@ if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from lstm_modeling.main import test_metrics
-from model_comparison.plots import plot_historical, plot_horizons, plot_laps, plot_one_step
+from model_comparison.plots import plot_historical, plot_horizons, plot_laps, plot_one_step, plot_spatial
 
 ROOT = Path(__file__).resolve().parents[1]
 KEY = ["LapID", "LapNumber", "Time_s"]
@@ -32,6 +32,8 @@ SOURCES = {
         "sLSTM": "slstm_speed_kmh", "mLSTM": "mlstm_speed_kmh", "xLSTM": "xlstm_speed_kmh",
     },
     "attention_modeling/test_predictions.csv": {"LSTM + Attention": PREDICTED},
+    "cnn_lstm_modeling/test_predictions.csv": {"CNN-LSTM": PREDICTED},
+    "cnn_bilstm_modeling/test_predictions.csv": {"CNN-BiLSTM": PREDICTED},
     "hybrid_modeling/comparison/comparison_predictions.csv": {
         "ARIMA (hybrid baseline)": "arima_speed_kmh",
         "ARIMAX (hybrid baseline)": "arimax_speed_kmh",
@@ -44,6 +46,8 @@ SOURCES = {
 SEQUENCE_SOURCE = "seq2seq_modeling/test_predictions.csv"
 HISTORICAL_SCORES = "arima_modeling/arima_vs_arimax_ablation.csv"
 HISTORICAL_PROTOCOL = "arima_modeling/experiment_summary.csv"
+SPATIAL_SOURCE = "spatial_cnn_bilstm_modeling/test_profiles.csv"
+SPATIAL_PROTOCOL = "Full-lap spatial profile"
 
 
 def align_predictions(results: Path, sequence: pd.DataFrame):
@@ -126,6 +130,27 @@ def read_historical_scores(results: Path) -> pd.DataFrame:
     })
 
 
+def score_spatial(results: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
+    profiles = pd.read_csv(results / SPATIAL_SOURCE)
+    observed = profiles.loc[profiles["Observed"].eq(True)].copy()
+    model_columns = {
+        "Spatial CNN-BiLSTM": PREDICTED,
+        "Mean training profile": "MeanProfileSpeed_kmh",
+    }
+    if observed.empty or not np.isfinite(observed[[OBSERVED, *model_columns.values()]]).all().all():
+        raise ValueError(f"{SPATIAL_SOURCE} has missing predictions on observed positions.")
+    if observed.duplicated(["LapID", "Distance_m"]).any():
+        raise ValueError(f"{SPATIAL_SOURCE} has duplicate positions within a lap.")
+    overall = test_metrics(observed, model_columns).assign(
+        Protocol=SPATIAL_PROTOCOL, TestLaps=observed.LapNumber.nunique(),
+    )
+    per_lap = pd.concat([
+        test_metrics(lap, model_columns).assign(LapNumber=int(lap_number))
+        for lap_number, lap in observed.groupby("LapNumber")
+    ], ignore_index=True)
+    return overall, per_lap[["LapNumber", *SCORE_COLUMNS]]
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--session-label", default="", help="Optional session name displayed in the main figure.")
@@ -136,10 +161,11 @@ def main() -> None:
     overall, per_lap = score_one_step(aligned)
     horizons = score_horizons(sequence)
     historical = read_historical_scores(results)
+    spatial, spatial_by_lap = score_spatial(results)
 
     common = overall.assign(Protocol="Common 0.1 s targets", Horizon_s=0.1, TestLaps=aligned.LapNumber.nunique())
     published = historical.assign(Horizon_s=0.1)
-    joined = pd.concat([common, published], ignore_index=True)
+    joined = pd.concat([common, published, spatial], ignore_index=True)
     fields = [
         "Protocol", "Horizon_s", "Model", "TestSamples", "TestLaps",
         "MAE_kmh", "RMSE_kmh", "R2", "MAE_Rank", "RMSE_Rank",
@@ -160,6 +186,7 @@ def main() -> None:
         "seq2seq_by_horizon": horizons,
         "aligned_predictions": aligned,
         "source_coverage": coverage,
+        "spatial_scores_by_lap": spatial_by_lap,
     }.items():
         frame.to_csv(tables / f"{name}.csv", index=False)
 
@@ -167,8 +194,10 @@ def main() -> None:
     plot_laps(per_lap, overall.Model.tolist(), figures)
     plot_horizons(horizons, figures)
     plot_historical(historical, figures)
+    plot_spatial(spatial_by_lap, spatial, figures)
     print(f"Compared {len(overall)} forecasts on {len(aligned)} targets across {aligned.LapNumber.nunique()} laps.")
     print(f"Also reported {len(historical)} historical ARIMA and ARIMAX scores and {len(horizons) // 2} Seq2Seq horizons.")
+    print(f"Reported the full-lap spatial model separately on {spatial.TestSamples.iloc[0]} observed positions.")
 
 
 if __name__ == "__main__":

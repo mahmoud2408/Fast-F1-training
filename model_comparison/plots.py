@@ -17,6 +17,8 @@ COLORS = {
     "mLSTM": "#168479",
     "xLSTM": "#168479",
     "LSTM + Attention": "#7654a1",
+    "CNN-LSTM": "#275e99",
+    "CNN-BiLSTM": "#275e99",
     "Seq2Seq LSTM": "#7654a1",
     "ARIMA + LSTM": "#b45d24",
     "ARIMAX + LSTM": "#b45d24",
@@ -46,7 +48,9 @@ def save(fig, output: Path, name: str) -> None:
 def plot_one_step(
     scores: pd.DataFrame, sample_count: int, lap_count: int, output: Path, session_label: str,
 ) -> None:
-    fig, axes = plt.subplots(1, 2, sharey=True, figsize=(12.8, 7.0), layout="constrained")
+    fig, axes = plt.subplots(
+        1, 2, sharey=True, figsize=(12.8, max(7.0, 0.40 * len(scores) + 1.4)), layout="constrained",
+    )
     subtitle = f"0.1 s ahead · {sample_count:,} samples across {lap_count} laps"
     if session_label:
         subtitle = f"{session_label} · {subtitle}"
@@ -121,3 +125,20 @@ def plot_historical(scores: pd.DataFrame, output: Path) -> None:
         axis.legend(frameon=False, loc="upper left")
     axes[0].set_ylabel("Error (km/h)")
     save(fig, output, "historical_arima_comparison.png")
+
+
+def plot_spatial(per_lap: pd.DataFrame, overall: pd.DataFrame, output: Path) -> None:
+    fig, axis = plt.subplots(figsize=(11, 4.8), layout="constrained")
+    fig.suptitle("Full-lap speed profiles", fontsize=16, fontweight="bold", color=INK)
+    laps = sorted(per_lap["LapNumber"].unique())
+    positions = np.arange(len(laps))
+    for index, (model, rows) in enumerate(per_lap.groupby("Model", sort=False)):
+        mae = overall.loc[overall["Model"].eq(model), "MAE_kmh"].iloc[0]
+        axis.bar(positions + (index - 0.5) * 0.36, rows.set_index("LapNumber").loc[laps, "MAE_kmh"],
+                 width=0.36, color=("#168479", "#8f9ba7")[index], label=f"{model} · overall {mae:.2f} km/h")
+    axis.set_xticks(positions, laps)
+    axis.set(xlabel="Race lap", ylabel="Mean absolute error (km/h)")
+    axis.set_title("Observed spatial positions only · separate from the 0.1 s forecast task", color=MUTED)
+    axis.legend(frameon=False)
+    style_axes(axis, "y")
+    save(fig, output, "spatial_profile_comparison.png")

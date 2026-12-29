@@ -99,3 +99,41 @@ The [CNN-LSTM](cnn_lstm_modeling/README.md) and [CNN-BiLSTM](cnn_bilstm_modeling
 
 The [spatial CNN-BiLSTM](spatial_cnn_bilstm_modeling/README.md) predicts an entire lap profile from track geometry and tyre context.
 
+## Run and reuse all models
+
+From the project root in the PyCharm PowerShell terminal, use `train_models.py` for training and `evaluate_models.py` for testing saved models. Install the neural model dependencies from `lstm_modeling/requirements.txt` and `xlstm_modeling/requirements.txt` before training or evaluating all models.
+
+```powershell
+$python = (Resolve-Path '.\.venv\Scripts\python.exe').Path
+
+# Evaluate the race described in race_input.json.
+& $python evaluate_models.py --race-config .\race_input.json --checkpoints .\runs\monza-checkpoints --output-dir .\runs\monza-2024-from-config
+
+# Copy the existing checkpoints in results/ to a new portable directory if needed.
+& $python main.py export --output-dir .\runs\monza-checkpoints-copy
+
+# Evaluate selected models and score only the specified race laps.
+& $python evaluate_models.py --data-dir .\data\other-session --model lstm --model arima --laps 20 21 --output-dir .\runs\selected-evaluation
+
+# Preview the full training workflow. Remove --dry-run to train.
+& $python train_models.py --data-dir .\data --output-dir .\runs\new-training --dry-run
+```
+
+`train_models.py` runs all 14 neural variants, fits the ARIMA and ARIMAX baselines used by the hybrids, and computes the fixed 50/50 ensemble. It writes the model outputs under `results/` and `figures/` inside the chosen run directory and collects the 14 checkpoint files in `checkpoints/`. The older track-section and lap-split ARIMA/ARIMAX experiments can still be reproduced from `arima_modeling/` with their original protocols.
+
+`evaluate_models.py` loads saved weights, statistical coefficients and training normalization. It makes forecasts on all supplied laps by default and writes one prediction CSV per selected model plus `metrics.csv`. The table identifies the evaluation protocol and sample count for each row. Sequence, one-step and full-lap errors have different interpretations, and their target counts can differ. The ensemble computes a 50/50 average of the two branches on the new data. With no `--checkpoints` argument, evaluation and export read the original local `results/` directory. Supply the exported directory, a run's `checkpoints/` directory, or its `results/` directory to switch models. Checkpoints are local artifacts and are excluded from Git. On a fresh checkout, copy an existing checkpoint directory into the workspace or create one with `train_models.py`.
+
+Edit or copy `race_input.json` to choose another race. Set `year`, `grand_prix`, `session`, `driver`, `data_dir` and `input_hz` to match the prepared telemetry. Relative data paths are resolved from the JSON file's directory. The evaluator checks the race metadata against the raw CSV. The optional `laps` field selects the laps to score, and `geometry_lap` selects the spatial reference. The supplied example reproduces the Monza 2024 lap selection. To evaluate all available laps on another race, remove the example's `laps` list.
+
+For other data, supply a single prepared session and reference driver using the existing CSV schema. The temporal models read the two reference-driver telemetry CSVs in `arima/`. The interpolated file defaults to 100 Hz and is downsampled to 10 Hz. Use `--input-hz 10` if it is already on a 10 Hz grid. ARIMAX uses `laps_clean.csv` and `interpolated_curvature.csv`. The spatial model also uses lap metadata and raw position data to build geometry for the new circuit. Its default geometry reference is the first available lap, or use `--geometry-lap` to choose another. It retains the training mean speed at each relative position.
+
+To prepare another FastF1 session without overwriting the existing input files, run the preparation script with a separate output directory. Set the session and driver arguments as appropriate.
+
+```powershell
+Push-Location .\data_preparation
+& $python main.py --year 2022 --gp "Italian Grand Prix" --session R --driver VER --output-dir ..\data\other-session
+Pop-Location
+```
+
+In PyCharm, create a Python run configuration for each script. Use the repository root as the working directory and put the script arguments in **Parameters**. For the FastF1 preparation script, use `data_preparation/` as its working directory. Choose a new output directory for each run. The existing `main.py train`, `main.py evaluate` and `main.py export` commands remain available.
+

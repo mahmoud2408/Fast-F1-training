@@ -10,10 +10,10 @@ if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from lstm_modeling.main import (
-    ROOT, argument_parser, positive_integer, prepare_experiment, save_figures, test_metrics,
+    argument_parser, positive_integer, prepare_experiment, save_figures, test_metrics,
 )
 from lstm_modeling.model import predict, train_model
-from lstm_modeling.telemetry import SAMPLE_HZ
+from lstm_modeling.telemetry import SAMPLE_HZ, load_telemetry, split_laps
 from seq2seq_modeling.model import Seq2SeqSpeedLSTM
 
 
@@ -46,7 +46,8 @@ def main() -> None:
 
     torch.manual_seed(42)
     torch.set_num_threads(args.threads)
-    data = prepare_experiment(args.lookback, horizon=args.horizon)
+    splits = split_laps(load_telemetry(args.data_dir))
+    data = prepare_experiment(args.lookback, horizon=args.horizon, splits=splits)
     speed_mean, speed_scale = float(data.mean[0]), float(data.scale[0])
     model = Seq2SeqSpeedLSTM(len(data.features), args.hidden_size, args.horizon)
     history, best_epoch = train_model(
@@ -57,8 +58,8 @@ def main() -> None:
     forecasts = predict(model, test.history, args.batch_size) * speed_scale + speed_mean
     predictions, metrics = horizon_reports(test, forecasts)
 
-    results = ROOT / "results" / "seq2seq_modeling"
-    figures = ROOT / "figures" / "seq2seq_modeling"
+    results = args.output_dir / "results" / "seq2seq_modeling"
+    figures = args.output_dir / "figures" / "seq2seq_modeling"
     results.mkdir(parents=True, exist_ok=True)
     figures.mkdir(parents=True, exist_ok=True)
     predictions.to_csv(results / "test_predictions.csv", index=False)

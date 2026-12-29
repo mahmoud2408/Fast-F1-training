@@ -13,12 +13,11 @@ from torch.utils.data import DataLoader, TensorDataset
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from lstm_modeling.main import positive_integer, test_metrics
+from lstm_modeling.main import add_io_arguments, positive_integer, test_metrics
 from lstm_modeling.model import predict
 from spatial_cnn_bilstm_modeling.model import POINTS_PER_LAP, SpatialCNNBiLSTM
 from spatial_cnn_bilstm_modeling.profiles import FEATURE_NAMES, LapProfiles, prepare_profiles
 
-ROOT = Path(__file__).resolve().parents[1]
 LABEL = "Spatial CNN-BiLSTM"
 BASELINE = "Mean training profile"
 
@@ -130,10 +129,11 @@ def main() -> None:
     parser.add_argument("--epochs", type=positive_integer, default=60)
     parser.add_argument("--batch-size", type=positive_integer, default=4, help="Number of laps per batch.")
     parser.add_argument("--threads", type=positive_integer, default=2)
+    add_io_arguments(parser)
     args = parser.parse_args()
     torch.manual_seed(42)
     torch.set_num_threads(args.threads)
-    data = prepare_profiles(ROOT / "data")
+    data = prepare_profiles(args.data_dir)
     for name, part in data.splits.items():
         print(f"{name.capitalize()}: {len(part.laps)} laps of {POINTS_PER_LAP} positions")
     print(f"Geometry reference: training lap {data.reference_lap}")
@@ -149,8 +149,8 @@ def main() -> None:
         LABEL: "PredictedSpeed_kmh", BASELINE: "MeanProfileSpeed_kmh",
     })
 
-    results = ROOT / "results" / "spatial_cnn_bilstm_modeling"
-    figures = ROOT / "figures" / "spatial_cnn_bilstm_modeling"
+    results = args.output_dir / "results" / "spatial_cnn_bilstm_modeling"
+    figures = args.output_dir / "figures" / "spatial_cnn_bilstm_modeling"
     results.mkdir(parents=True, exist_ok=True)
     figures.mkdir(parents=True, exist_ok=True)
     predictions.to_csv(results / "test_profiles.csv", index=False)
