@@ -16,12 +16,24 @@ EXOGENOUS = ["PreviousICC", "TyreLife", "Compound_HARD"]
 
 
 def add_exogenous(telemetry: pd.DataFrame, data_dir: Path) -> pd.DataFrame:
-    raw_path = data_dir / "arima" / "reference_driver_all_laps_telemetry.csv"
-    drivers = pd.read_csv(raw_path, usecols=["Driver"])["Driver"].dropna().unique()
-    if len(drivers) != 1:
-        raise ValueError("ARIMAX requires telemetry from exactly one reference driver.")
-    telemetry = add_track_difficulty(telemetry, data_dir / "interpolated_curvature.csv")
-    telemetry = add_tyre_features(telemetry, data_dir / "laps_clean.csv", drivers[0])
+    if "Round" in telemetry:
+        tracks = pd.read_csv(data_dir / "interpolated_curvature.csv")
+        tyres = pd.read_csv(data_dir / "laps_clean.csv")
+        telemetry = telemetry.merge(
+            tyres[["GrandPrix", "LapNumber", "TyreLife", "Compound"]],
+            on=["GrandPrix", "LapNumber"], how="left", validate="many_to_one",
+        )
+        telemetry["Compound_HARD"] = telemetry["Compound"].eq("HARD").astype(float)
+        for gp, race in telemetry.groupby("GrandPrix"):
+            track = tracks.loc[tracks.GrandPrix.eq(gp)].sort_values("s")
+            telemetry.loc[race.index, "ICC"] = np.interp(race.Distance, track.s, track.ICC)
+    else:
+        raw_path = data_dir / "arima" / "reference_driver_all_laps_telemetry.csv"
+        drivers = pd.read_csv(raw_path, usecols=["Driver"])["Driver"].dropna().unique()
+        if len(drivers) != 1:
+            raise ValueError("ARIMAX requires telemetry from exactly one reference driver.")
+        telemetry = add_track_difficulty(telemetry, data_dir / "interpolated_curvature.csv")
+        telemetry = add_tyre_features(telemetry, data_dir / "laps_clean.csv", drivers[0])
     previous_icc = telemetry.groupby("LapID")["ICC"].shift()
     telemetry["PreviousICC"] = previous_icc.fillna(telemetry["ICC"])
     if not np.isfinite(telemetry[EXOGENOUS].to_numpy(dtype=float)).all():
@@ -111,7 +123,7 @@ def fit_baseline(
         exog=np.concatenate(exog_parts) if columns else None,
         order=order,
         trend="n",
-    ).fit(method_kwargs={"maxiter": 100})
+    ).fit(method_kwargs={"maxiter": 100}, low_memory="Round" in train)
     return StatisticalBaseline(fitted, speed_mean, columns, mean, scale)
 
 

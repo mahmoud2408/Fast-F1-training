@@ -26,6 +26,7 @@ class LapProfiles:
     inputs: np.ndarray
     speeds: np.ndarray
     laps: pd.DataFrame
+    distances: np.ndarray | None = None
 
 
 @dataclass
@@ -102,14 +103,19 @@ def make_profiles(
 def load_profile_data(data_dir: Path) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     arima = data_dir / "arima"
     lap_keys = ["LapID", "LapNumber", "Driver", "Year", "GrandPrix", "Session"]
+    season = (data_dir / "season_2022.csv").is_file()
+    if season:
+        lap_keys.append("Round")
     raw = pd.read_csv(
         arima / "reference_driver_all_laps_telemetry.csv",
         usecols=[*lap_keys, "LapTime_s", "Distance", "X", "Y"],
     )
     metadata = raw[[*lap_keys, "LapTime_s"]].drop_duplicates().sort_values("LapNumber")
-    if metadata[["Driver", "Year", "GrandPrix", "Session"]].drop_duplicates().shape[0] != 1:
+    if not season and metadata[["Driver", "Year", "Session"]].drop_duplicates().shape[0] != 1:
         raise ValueError("The module expects one reference driver in one session.")
-    if metadata["LapID"].duplicated().any() or metadata["LapNumber"].duplicated().any():
+    if not season and metadata.GrandPrix.nunique() != 1:
+        raise ValueError("Multiple races require a prepared season dataset.")
+    if metadata["LapID"].duplicated().any() or metadata.duplicated(["GrandPrix", "LapNumber"]).any():
         raise ValueError("Lap IDs and race lap numbers must identify distinct laps.")
     join_keys = ["Driver", "Year", "GrandPrix", "Session", "LapNumber"]
     tyre_columns = ["TyreLife", "FreshTyre", "Compound"]
@@ -134,8 +140,30 @@ def prepare_profiles(data_dir: Path) -> ProfileExperiment:
     split_metadata = split_laps(metadata)
     reference = split_metadata["train"].sort_values("LapTime_s").iloc[0]
     distance, geometry = track_features(raw.loc[raw["LapID"].eq(reference.LapID)])
-    splits = {name: make_profiles(laps, telemetry, distance, geometry)
-              for name, laps in split_metadata.items()}
+    if "Round" in metadata:
+        tracks = {}
+        for round_number, race in split_metadata["train"].groupby("Round"):
+            fastest = race.sort_values("LapTime_s").iloc[0]
+            tracks[round_number] = track_features(raw.loc[raw.LapID.eq(fastest.LapID)])
+        splits = {}
+        for name, laps in split_metadata.items():
+            parts = []
+            for round_number, race in laps.groupby("Round"):
+                grid, features = tracks[round_number]
+                observations = telemetry.loc[telemetry.LapID.isin(race.LapID)]
+                part = make_profiles(race, observations, grid, features)
+                part.distances = np.tile(grid, (len(race), 1))
+                parts.append(part)
+            splits[name] = LapProfiles(
+                np.concatenate([part.inputs for part in parts]),
+                np.concatenate([part.speeds for part in parts]),
+                pd.concat([part.laps for part in parts], ignore_index=True),
+                np.concatenate([part.distances for part in parts]),
+            )
+        distance = (np.arange(POINTS_PER_LAP) + 0.5) / POINTS_PER_LAP
+    else:
+        splits = {name: make_profiles(laps, telemetry, distance, geometry)
+                  for name, laps in split_metadata.items()}
     train = splits["train"]
     if train.inputs.shape[1:] != (POINTS_PER_LAP, FEATURE_COUNT) or len(FEATURE_NAMES) != FEATURE_COUNT:
         raise ValueError("Unexpected spatial feature dimensions.")

@@ -84,15 +84,18 @@ def make_report(
 ) -> pd.DataFrame:
     point_count = len(distance)
     lap_count = len(test.laps)
-    return pd.DataFrame({
+    report = pd.DataFrame({
         "LapID": np.repeat(test.laps["LapID"].to_numpy(), point_count),
         "LapNumber": np.repeat(test.laps["LapNumber"].to_numpy(), point_count),
-        "Distance_m": np.tile(distance, lap_count),
+        "Distance_m": np.tile(distance, lap_count) if test.distances is None else test.distances.ravel(),
         "ObservedSpeed_kmh": test.speeds.ravel(),
         "Observed": np.isfinite(test.speeds.ravel()),
         "MeanProfileSpeed_kmh": np.tile(mean_speed, lap_count),
         "PredictedSpeed_kmh": predicted.ravel(),
     })
+    if "Round" in test.laps:
+        report["GrandPrix"] = np.repeat(test.laps.GrandPrix.to_numpy(), point_count)
+    return report
 
 
 def save_figures(predictions: pd.DataFrame, history: pd.DataFrame, figures: Path) -> None:
@@ -102,7 +105,7 @@ def save_figures(predictions: pd.DataFrame, history: pd.DataFrame, figures: Path
     import matplotlib.pyplot as plt
 
     first_lap = predictions["LapNumber"].iloc[0]
-    profile = predictions.loc[predictions["LapNumber"].eq(first_lap)]
+    profile = predictions.loc[predictions["LapID"].eq(predictions["LapID"].iloc[0])]
     fig, axis = plt.subplots(figsize=(11, 4), layout="constrained")
     for column, label in (
         ("ObservedSpeed_kmh", "Observed"),
@@ -165,7 +168,7 @@ def main() -> None:
         "features": FEATURE_NAMES,
         "feature_mean": data.feature_mean.tolist(),
         "feature_scale": data.feature_scale.tolist(),
-        "distance_m": data.distance.tolist(),
+        ("distance_m" if test.distances is None else "lap_progress"): data.distance.tolist(),
         "geometry_reference_lap": data.reference_lap,
         "best_epoch": best_epoch,
     }, results / "spatial_cnn_bilstm_checkpoint.pt")

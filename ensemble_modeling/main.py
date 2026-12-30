@@ -74,8 +74,8 @@ def main() -> None:
     aligned = build_ensemble(results)
     all_scores = test_metrics(aligned, MODEL_COLUMNS).sort_values("MAE_kmh")
     by_lap = pd.concat([
-        test_metrics(lap, MODEL_COLUMNS).assign(LapNumber=int(lap_number))
-        for lap_number, lap in aligned.groupby(level="LapNumber")
+        test_metrics(lap, MODEL_COLUMNS).assign(LapID=lap_id, LapNumber=int(lap_number))
+        for (lap_id, lap_number), lap in aligned.groupby(level=["LapID", "LapNumber"])
     ], ignore_index=True)
 
     project_path = results / "model_comparison/aligned_predictions.csv"
@@ -100,7 +100,7 @@ def main() -> None:
         project_scores.to_csv(tables / "metrics_on_project_targets.csv", index=False)
 
     plot_one_step(
-        all_scores, len(aligned), aligned.index.get_level_values("LapNumber").nunique(),
+        all_scores, len(aligned), aligned.index.get_level_values("LapID").nunique(),
         figures, args.session_label,
     )
     print(f"\nAll matched targets\n{all_scores.to_string(index=False)}")

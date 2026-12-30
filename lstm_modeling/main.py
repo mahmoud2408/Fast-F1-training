@@ -101,7 +101,7 @@ def save_figures(
     plt.close(fig)
 
     lap_number = predictions["LapNumber"].iloc[0]
-    lap = predictions[predictions["LapNumber"] == lap_number]
+    lap = predictions.loc[predictions.LapID.eq(predictions.LapID.iloc[0])]
     fig, axis = plt.subplots(figsize=(10, 4), layout="constrained")
     axis.plot(lap["Time_s"], lap["ObservedSpeed_kmh"], label="Observed")
     axis.plot(lap["Time_s"], lap["PredictedSpeed_kmh"], label=label, linestyle="--")
@@ -215,7 +215,7 @@ def prepare_experiment(
     windows = {}
     for name, split in splits.items():
         windows[name] = build_windows(split, lookback, mean, scale, features=features, horizon=horizon)
-        print(f"{name.capitalize()}: {split['LapNumber'].nunique()} laps, {len(windows[name].history)} windows")
+        print(f"{name.capitalize()}: {split['LapID'].nunique()} laps, {len(windows[name].history)} windows")
     lap_splits = pd.concat([
         split[["LapID", "LapNumber"]].drop_duplicates().assign(Split=name)
         for name, split in splits.items()

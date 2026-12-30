@@ -2,6 +2,7 @@
 
 import argparse
 from importlib.util import find_spec
+import json
 from pathlib import Path
 import shlex
 import subprocess
@@ -18,6 +19,7 @@ def add_training_arguments(parser):
     parser.add_argument("--epochs", type=int, default=60, help="Epochs per neural model.")
     parser.add_argument("--threads", type=int, default=2)
     parser.add_argument("--dry-run", action="store_true", help="Print the commands without running them.")
+    parser.add_argument("--resume", action="store_true", help="Keep completed model groups when resuming the same run.")
 
 
 def train_all(args: argparse.Namespace) -> None:
@@ -58,10 +60,32 @@ def train_all(args: argparse.Namespace) -> None:
     for module, requirements in (("torch", "lstm_modeling"), ("xlstm", "xlstm_modeling")):
         if find_spec(module) is None:
             raise ValueError(f"Install {requirements}/requirements.txt before training.")
-    output.mkdir(parents=True)
+    if args.resume:
+        output.mkdir(parents=True, exist_ok=True)
+        progress = output / ".training-progress"
+        settings = progress / "settings.json"
+        configuration = {"data_dir": str(data), "epochs": args.epochs, "modules": [Path(c[1]).parent.name for c in commands]}
+        if settings.is_file():
+            if json.loads(settings.read_text(encoding="utf-8")) != configuration:
+                raise ValueError("The saved run uses different training settings. Choose another output directory.")
+        else:
+            if any(output.iterdir()):
+                raise ValueError("Choose an empty output directory to start a resumable run.")
+            progress.mkdir()
+            settings.write_text(json.dumps(configuration, indent=2), encoding="utf-8")
+    else:
+        output.mkdir(parents=True)
     for command in commands:
-        print(f"Running {Path(command[1]).parent.name}", flush=True)
+        module = Path(command[1]).parent.name
+        if args.resume:
+            done = progress / f"{module}.done"
+            if done.is_file():
+                print(f"Already completed: {module}", flush=True)
+                continue
+        print(f"Running {module}", flush=True)
         subprocess.run(command, cwd=ROOT, check=True)
+        if args.resume:
+            done.touch()
     export_checkpoints(output / "results", output / "checkpoints")
 
 

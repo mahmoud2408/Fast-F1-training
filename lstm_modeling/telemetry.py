@@ -32,9 +32,13 @@ def load_telemetry(
         arima_dir / "reference_driver_all_laps_interpolated_telemetry.csv",
         usecols=["LapID", "Time_s", *features],
     )
+    season = (data_dir / "season_2022.csv").is_file()
+    session_columns = ["Round", "GrandPrix"] if season else []
+    if season:
+        downsample_factor = 1
     lap_numbers = pd.read_csv(
         arima_dir / "reference_driver_all_laps_telemetry.csv",
-        usecols=["LapID", "LapNumber"],
+        usecols=["LapID", "LapNumber", *session_columns],
     ).drop_duplicates()
 
     telemetry = telemetry.merge(lap_numbers, on="LapID", how="left", validate="many_to_one")
@@ -45,13 +49,19 @@ def load_telemetry(
     if not np.isfinite(telemetry[["Time_s", *features]].to_numpy(dtype=float)).all():
         raise ValueError("Interpolated telemetry contains missing or non-finite values.")
 
-    telemetry = telemetry.sort_values(["LapNumber", "LapID", "Time_s"])
+    telemetry = telemetry.sort_values([*session_columns, "LapNumber", "LapID", "Time_s"])
     sampled = telemetry.groupby("LapID").cumcount().mod(downsample_factor).eq(0)
     return telemetry.loc[sampled].reset_index(drop=True)
 
 
 def split_laps(telemetry: pd.DataFrame) -> dict[str, pd.DataFrame]:
     """Reserve the last 20% of race laps for testing and split development chronologically."""
+    if "Round" in telemetry:
+        by_race = [split_laps(race.drop(columns="Round")) for _, race in telemetry.groupby("Round")]
+        return {
+            name: telemetry.loc[telemetry.LapID.isin(pd.concat([race[name].LapID for race in by_race]))]
+            for name in by_race[0]
+        }
     laps = np.sort(telemetry["LapNumber"].unique())
     development_end = int(0.8 * len(laps))
     train_end = int(0.8 * development_end)

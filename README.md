@@ -152,3 +152,39 @@ Pop-Location
 
 In PyCharm, create a Python run configuration for each script. Use the repository root as the working directory and put the script arguments in **Parameters**. For the FastF1 preparation script, use `data_preparation/` as its working directory. Choose a new output directory for each run. The existing `main.py train`, `main.py evaluate` and `main.py export` commands remain available.
 
+
+## Train on the 2022 season
+
+Run from the project root in PowerShell. Use a drive with room for the FastF1 cache,
+prepared telemetry, training logs and forecasts.
+
+```powershell
+.\.venv\Scripts\python.exe prepare_season_2022.py --root "D:\FastF1-2022"
+.\.venv\Scripts\python.exe train_models.py --data-dir "D:\FastF1-2022\dataset" --output-dir "D:\FastF1-2022\runs\season-2022"
+```
+
+Preparation resumes from the completed race directories and publishes
+`dataset/season_2022.csv` after assembling all 22 races. The manifest lists the
+driver and retained laps per race. Hamilton is the reference except in Belgium,
+where Russell supplies complete race laps after Hamilton's first-lap retirement.
+The 10 Hz data uses timed, usable laps with matching tyre metadata.
+
+Each race is split chronologically by complete lap into training, validation and
+test sets. Every race contributes training laps, so this measures performance on
+held-out laps of known circuits. Each lap has a unique ID across the season.
+ARIMAX uses the matching circuit geometry and tyre data. The spatial CNN-BiLSTM
+uses a grid per circuit and a pooled baseline at equivalent fractions of lap distance.
+
+Load the new checkpoints into a separate Python dictionary after training.
+
+```python
+from pathlib import Path
+from model_comparison.inference import load_models
+
+models_2022 = load_models(Path(r"D:\FastF1-2022\runs\season-2022\checkpoints"))
+lstm_2022 = models_2022["lstm"]
+```
+
+The existing Monza bundle can still be loaded independently from
+`runs/monza-models`. For external evaluation use a single prepared race and
+point `evaluate_models.py --checkpoints` at the new checkpoint directory.
