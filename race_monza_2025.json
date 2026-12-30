@@ -1,0 +1,28 @@
+{
+  "year": 2025,
+  "grand_prix": "Italian Grand Prix",
+  "session": "R",
+  "driver": "HAM",
+  "data_dir": "data/monza-2025",
+  "input_hz": 10,
+  "geometry_lap": 6,
+  "laps": [
+    10,
+    11,
+    12,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    25,
+    26,
+    30,
+    34,
+    36,
+    44,
+    47,
+    52
+  ]
+}

@@ -24,11 +24,13 @@ class Windows:
         return self.targets["ObservedSpeed_kmh"].to_numpy()
 
 
-def load_telemetry(data_dir: Path, *, downsample_factor: int = DOWNSAMPLE_FACTOR) -> pd.DataFrame:
+def load_telemetry(
+    data_dir: Path, *, downsample_factor: int = DOWNSAMPLE_FACTOR, features=FEATURES,
+) -> pd.DataFrame:
     arima_dir = data_dir / "arima"
     telemetry = pd.read_csv(
         arima_dir / "reference_driver_all_laps_interpolated_telemetry.csv",
-        usecols=["LapID", "Time_s", *FEATURES],
+        usecols=["LapID", "Time_s", *features],
     )
     lap_numbers = pd.read_csv(
         arima_dir / "reference_driver_all_laps_telemetry.csv",
@@ -40,7 +42,7 @@ def load_telemetry(data_dir: Path, *, downsample_factor: int = DOWNSAMPLE_FACTOR
         raise ValueError("Some telemetry laps have no matching race lap number.")
     if telemetry.duplicated(["LapID", "Time_s"]).any():
         raise ValueError("Interpolated telemetry contains duplicate times within a lap.")
-    if not np.isfinite(telemetry[["Time_s", *FEATURES]].to_numpy(dtype=float)).all():
+    if not np.isfinite(telemetry[["Time_s", *features]].to_numpy(dtype=float)).all():
         raise ValueError("Interpolated telemetry contains missing or non-finite values.")
 
     telemetry = telemetry.sort_values(["LapNumber", "LapID", "Time_s"])

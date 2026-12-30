@@ -107,10 +107,10 @@ From the project root in the PyCharm PowerShell terminal, use `train_models.py` 
 $python = (Resolve-Path '.\.venv\Scripts\python.exe').Path
 
 # Evaluate the race described in race_input.json.
-& $python evaluate_models.py --race-config .\race_input.json --checkpoints .\runs\monza-checkpoints --output-dir .\runs\monza-2024-from-config
+& $python evaluate_models.py --race-config .\race_input.json --checkpoints .\runs\monza-models --output-dir .\runs\monza-2024-from-config
 
-# Copy the existing checkpoints in results/ to a new portable directory if needed.
-& $python main.py export --output-dir .\runs\monza-checkpoints-copy
+# Export all model artifacts from existing checkpoints without training.
+& $python main.py export --checkpoints .\runs\monza-checkpoints --output-dir .\runs\monza-models-copy
 
 # Evaluate selected models and score only the specified race laps.
 & $python evaluate_models.py --data-dir .\data\other-session --model lstm --model arima --laps 20 21 --output-dir .\runs\selected-evaluation
@@ -119,9 +119,24 @@ $python = (Resolve-Path '.\.venv\Scripts\python.exe').Path
 & $python train_models.py --data-dir .\data --output-dir .\runs\new-training --dry-run
 ```
 
-`train_models.py` runs all 14 neural variants, fits the ARIMA and ARIMAX baselines used by the hybrids, and computes the fixed 50/50 ensemble. It writes the model outputs under `results/` and `figures/` inside the chosen run directory and collects the 14 checkpoint files in `checkpoints/`. The older track-section and lap-split ARIMA/ARIMAX experiments can still be reproduced from `arima_modeling/` with their original protocols.
+`train_models.py` runs all 14 neural variants, fits the ARIMA and ARIMAX baselines used by the hybrids, and computes the fixed 50/50 ensemble. It writes the model outputs under `results/` and `figures/` inside the chosen run directory. The `checkpoints/` directory contains one `.pt` file for each of the 14 networks, ARIMA, ARIMAX, the ensemble, persistence and the mean profile. The ensemble file stores the two member names and their weights, so keep it with the members' files. The older track-section and lap-split ARIMA/ARIMAX experiments can still be reproduced from `arima_modeling/` with their original protocols.
 
-`evaluate_models.py` loads saved weights, statistical coefficients and training normalization. It makes forecasts on all supplied laps by default and writes one prediction CSV per selected model plus `metrics.csv`. The table identifies the evaluation protocol and sample count for each row. Sequence, one-step and full-lap errors have different interpretations, and their target counts can differ. The ensemble computes a 50/50 average of the two branches on the new data. With no `--checkpoints` argument, evaluation and export read the original local `results/` directory. Supply the exported directory, a run's `checkpoints/` directory, or its `results/` directory to switch models. Checkpoints are local artifacts and are excluded from Git. On a fresh checkout, copy an existing checkpoint directory into the workspace or create one with `train_models.py`.
+`evaluate_models.py` loads saved weights, statistical coefficients and training normalization. It makes forecasts on all supplied laps by default and writes one prediction CSV per selected model, `metrics.csv`, and the consolidated `speeds_by_time.csv`. The metric table identifies the protocol and sample count for each row. With no `--checkpoints` argument, evaluation and export read the original local `results/` directory. Supply the exported directory, a run's `checkpoints/` directory, or its `results/` directory to switch models. Older 14-file bundles also work. Checkpoints are local artifacts and are excluded from Git.
+
+`speeds_by_time.csv` has one row per lap and 10 Hz timestamp, with `LapID`, `LapNumber`, `Time_s`, `Distance_m`, `ObservedSpeed_kmh` and one speed column per selected model. Seq2Seq has one column per horizon. For example, `seq2seq_h03_kmh` gives the 0.3-second forecast for the target instant in that row. Empty values mark instants without an eligible forecast, including the initial history for temporal models. The spatial columns interpolate each saved lap prediction at the distances observed in the new session. The individual spatial CSVs retain the native distance grid, and the reported spatial metrics still use that grid.
+
+To keep a model in a reusable Python variable, load a single artifact or a dictionary of models.
+
+```python
+from pathlib import Path
+from model_comparison.inference import load_model, load_models
+
+checkpoints = Path("runs/monza-models")
+lstm = load_model("lstm", checkpoints)
+models = load_models(checkpoints, ("arima", "deep-lstm", "ensemble"))
+```
+
+Use `lstm.network` for the PyTorch module in evaluation mode and `lstm.config` for the feature order, window length and normalization. `models["arima"].statistical` exposes the fixed statistical model and `models["ensemble"].members` exposes its two loaded branches. The command-line evaluator uses the same loader and prepares the appropriate windows for each model.
 
 Edit or copy `race_input.json` to choose another race. Set `year`, `grand_prix`, `session`, `driver`, `data_dir` and `input_hz` to match the prepared telemetry. Relative data paths are resolved from the JSON file's directory. The evaluator checks the race metadata against the raw CSV. The optional `laps` field selects the laps to score, and `geometry_lap` selects the spatial reference. The supplied example reproduces the Monza 2024 lap selection. To evaluate all available laps on another race, remove the example's `laps` list.
 

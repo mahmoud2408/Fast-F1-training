@@ -1,5 +1,8 @@
 """Evaluate saved speed forecasters without fitting on the supplied data."""
 
+from dataclasses import dataclass, field
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import torch
@@ -8,11 +11,11 @@ from attention_modeling.main import build_attention
 from cnn_bilstm_modeling.main import build_cnn_bilstm
 from cnn_lstm_modeling.main import build_cnn_lstm
 from ensemble_modeling.main import KEY, blend_predictions
-from hybrid_modeling.statistical import add_exogenous, restore_baseline
+from hybrid_modeling.statistical import StatisticalBaseline, add_exogenous, restore_baseline
 from lstm_modeling.main import test_metrics
 from lstm_modeling.model import SpeedLSTM, predict
 from lstm_modeling.telemetry import FEATURES, SAMPLE_HZ, build_windows, load_telemetry
-from model_comparison.checkpoints import BASELINE_SOURCES, ENSEMBLE_MEMBERS
+from model_comparison.checkpoints import CHECKPOINT_FOLDERS, ENSEMBLE_MEMBERS, MODELS, load_checkpoint
 from seq2seq_modeling.main import horizon_reports
 from seq2seq_modeling.model import Seq2SeqSpeedLSTM
 from spatial_cnn_bilstm_modeling.main import make_report
@@ -20,6 +23,49 @@ from spatial_cnn_bilstm_modeling.model import SpatialCNNBiLSTM
 from spatial_cnn_bilstm_modeling.profiles import FEATURE_NAMES, load_profile_data, make_profiles, track_features
 
 PREDICTED = "PredictedSpeed_kmh"
+OBSERVED = "ObservedSpeed_kmh"
+SPATIAL_NAMES = {"spatial-cnn-bilstm", "mean-profile"}
+
+
+@dataclass
+class SavedModel:
+    config: dict
+    network: torch.nn.Module | None = None
+    statistical: StatisticalBaseline | None = None
+    members: dict[str, "SavedModel"] = field(default_factory=dict)
+
+
+def load_models(checkpoints: Path, names=MODELS) -> dict[str, SavedModel]:
+    """Return ready-to-use models by CLI name, with their training configuration."""
+    cache = {}
+
+    def load(name):
+        if name in cache:
+            return cache[name]
+        config = load_checkpoint(checkpoints, name)
+        saved = SavedModel(config)
+        if name == "ensemble":
+            if tuple(config["members"]) != ENSEMBLE_MEMBERS or config["weights"] != [0.5, 0.5]:
+                raise ValueError("The ensemble checkpoint must specify the two fixed 50/50 branches.")
+            saved.members = {member: load(member) for member in config["members"]}
+        if "statistical_order" in config:
+            saved.statistical = restore_baseline(config)
+        if name == "spatial-cnn-bilstm":
+            weights = config["model_state_dict"]
+            model = SpatialCNNBiLSTM(weights["mean_profile"], weights["residual_scale"].item())
+            model.load_state_dict(weights)
+            saved.network = model.eval()
+        elif name in CHECKPOINT_FOLDERS:
+            saved.network = restore_temporal(name, config).eval()
+        cache[name] = saved
+        return saved
+
+    return {name: load(name) for name in names}
+
+
+def load_model(name: str, checkpoints: Path) -> SavedModel:
+    """Load one reusable model using the same restore logic as the evaluator."""
+    return load_models(checkpoints, [name])[name]
 
 
 def select_laps(frame, laps):
@@ -75,60 +121,76 @@ def temporal_windows(frame, checkpoint):
     return windows, mean[0], scale[0]
 
 
-def evaluate_spatial(args, checkpoint, *, predict_model):
-    raw, metadata, observations = load_profile_data(args.data_dir)
-    reference = args.geometry_lap if args.geometry_lap is not None else metadata["LapNumber"].min()
-    geometry_lap = select_laps(raw, [reference])
-    distance, geometry = track_features(geometry_lap)
-    profiles = make_profiles(select_laps(metadata, args.laps), observations, distance, geometry)
+def evaluate_spatial(saved, profiles, distance, reference):
+    checkpoint = saved.config
     if checkpoint["features"] != FEATURE_NAMES:
         raise ValueError("The spatial checkpoint uses a different feature layout.")
-    mean = np.asarray(checkpoint["feature_mean"], dtype=np.float32)
-    scale = np.asarray(checkpoint["feature_scale"], dtype=np.float32)
-    weights = checkpoint["model_state_dict"]
-    mean_profile = weights["mean_profile"]
-    speeds = np.broadcast_to(mean_profile.numpy(), profiles.speeds.shape)
-    if predict_model:
-        model = SpatialCNNBiLSTM(mean_profile, weights["residual_scale"].item())
-        model.load_state_dict(weights)
-        speeds = predict(model, (profiles.inputs - mean) / scale, batch_size=4)
-    result = make_report(profiles, speeds, distance, mean_profile.numpy())
+    if saved.network is None:
+        mean_profile = checkpoint["mean_profile"].numpy()
+        speeds = np.broadcast_to(mean_profile, profiles.speeds.shape)
+    else:
+        mean_profile = saved.network.mean_profile.numpy()
+        mean = np.asarray(checkpoint["feature_mean"], dtype=np.float32)
+        scale = np.asarray(checkpoint["feature_scale"], dtype=np.float32)
+        speeds = predict(saved.network, (profiles.inputs - mean) / scale, batch_size=4)
+    result = make_report(profiles, speeds, distance, mean_profile)
     return result.assign(GeometryReferenceLap=reference)
 
 
-def evaluate_models(args, selected, checkpoint_paths):
+def speeds_by_time(telemetry, predictions, selected):
+    """Align predictions to each measured lap and time, keeping unsupported targets empty."""
+    observed = telemetry[[*KEY, "Distance", "Speed"]].rename(columns={"Distance": "Distance_m", "Speed": OBSERVED})
+    timeline = observed.assign(Time_s=observed["Time_s"].round(6)).set_index(KEY, verify_integrity=True)
+    for name in selected:
+        frame = predictions[name]
+        if name in SPATIAL_NAMES:
+            column = f"{name.replace('-', '_')}_kmh"
+            for lap, profile in frame.groupby("LapID", sort=False):
+                mask = timeline.index.get_level_values("LapID") == lap
+                timeline.loc[mask, column] = np.interp(
+                    timeline.loc[mask, "Distance_m"], profile["Distance_m"], profile[PREDICTED],
+                    left=np.nan, right=np.nan,
+                )
+        elif name == "seq2seq":
+            times = frame.assign(Time_s=frame["Time_s"].round(6))
+            for step, forecasts in times.groupby("HorizonSteps", sort=True):
+                timeline[f"seq2seq_h{step:02d}_kmh"] = forecasts.set_index(KEY, verify_integrity=True)[PREDICTED]
+        else:
+            times = frame.assign(Time_s=frame["Time_s"].round(6))
+            timeline[f"{name.replace('-', '_')}_kmh"] = times.set_index(KEY, verify_integrity=True)[PREDICTED]
+    return timeline.sort_index(level=["LapNumber", "Time_s"]).reset_index()
+
+
+def evaluate_models(args, selected):
     if args.output_dir.exists():
         raise FileExistsError(f"Output directory already exists: {args.output_dir}")
     torch.set_num_threads(args.threads)
-    checkpoints = {name: torch.load(path, map_location="cpu", weights_only=True)
-                   for name, path in checkpoint_paths.items()}
+    models = load_models(args.checkpoints, selected)
+    ensemble = models.get("ensemble")
+    if ensemble is not None:
+        models.update(ensemble.members)
     predictions = {}
     metrics = {}
-    temporal = set(selected) - {"spatial-cnn-bilstm", "mean-profile"}
+    temporal = set(selected) - SPATIAL_NAMES
+    telemetry = select_laps(load_telemetry(
+        args.data_dir, downsample_factor=args.input_hz // SAMPLE_HZ,
+        features=FEATURES if temporal else ("Speed", "Distance"),
+    ), args.laps)
     if temporal:
-        telemetry = select_laps(load_telemetry(
-            args.data_dir, downsample_factor=args.input_hz // SAMPLE_HZ,
-        ), args.laps)
-        with_exogenous = None
-        if "arimax-lstm" in checkpoints:
-            with_exogenous = add_exogenous(telemetry, args.data_dir)
-        for name, checkpoint in checkpoints.items():
-            if name == "spatial-cnn-bilstm":
+        requires_exogenous = any(saved.statistical and saved.statistical.columns for saved in models.values())
+        with_exogenous = add_exogenous(telemetry, args.data_dir) if requires_exogenous else None
+        for name, saved in models.items():
+            if name in SPATIAL_NAMES or name in {"ensemble", "persistence"}:
                 continue
             frame = telemetry
-            if "statistical_order" in checkpoint:
-                baseline = restore_baseline(checkpoint)
+            baseline = saved.statistical
+            if baseline is not None:
                 frame = baseline.forecasts(with_exogenous if baseline.columns else telemetry)
-            windows, mean, scale = temporal_windows(frame, checkpoint)
-            for label, source in BASELINE_SOURCES.items():
-                if label in temporal and source == name:
-                    predictions[label] = windows.targets.assign(
-                        PredictedSpeed_kmh=windows.targets["StatisticalSpeed_kmh"],
-                    )
-            if name not in temporal and not ("ensemble" in temporal and name in ENSEMBLE_MEMBERS):
+            windows, mean, scale = temporal_windows(frame, saved.config)
+            if saved.network is None:
+                predictions[name] = windows.targets.assign(PredictedSpeed_kmh=windows.targets["StatisticalSpeed_kmh"])
                 continue
-            model = restore_temporal(name, checkpoint)
-            forecast = predict(model, windows.history, batch_size=256) * scale + mean
+            forecast = predict(saved.network, windows.history, batch_size=256) * scale + mean
             if name == "seq2seq":
                 predictions[name], metrics[name] = horizon_reports(windows, forecast)
                 metrics[name] = metrics[name].assign(Protocol="multi-step temporal")
@@ -136,22 +198,24 @@ def evaluate_models(args, selected, checkpoint_paths):
                 predictions[name] = windows.targets.assign(PredictedSpeed_kmh=forecast)
 
         if "persistence" in temporal:
-            windows = build_windows(telemetry, 20, np.zeros(len(FEATURES)), np.ones(len(FEATURES)))
+            lookback = models["persistence"].config["lookback"]
+            windows = build_windows(telemetry, lookback, np.zeros(len(FEATURES)), np.ones(len(FEATURES)))
             predictions["persistence"] = windows.targets.assign(
                 PredictedSpeed_kmh=windows.targets["PersistenceSpeed_kmh"],
             )
-        if "ensemble" in temporal:
-            hybrid, deep = (predictions[name].set_index(KEY, verify_integrity=True) for name in ENSEMBLE_MEMBERS)
-            ensemble = blend_predictions(hybrid, deep).reset_index()
-            predictions["ensemble"] = ensemble.assign(PredictedSpeed_kmh=ensemble["EnsembleSpeed_kmh"])
+        if ensemble is not None:
+            hybrid, deep = (predictions[name].set_index(KEY, verify_integrity=True) for name in ensemble.members)
+            blended = blend_predictions(hybrid, deep).reset_index()
+            predictions["ensemble"] = blended.assign(PredictedSpeed_kmh=blended["EnsembleSpeed_kmh"])
 
-    if "spatial-cnn-bilstm" in checkpoints:
-        name = "spatial-cnn-bilstm"
-        spatial = evaluate_spatial(args, checkpoints[name], predict_model=name in selected)
-        if name in selected:
-            predictions[name] = spatial
-        if "mean-profile" in selected:
-            predictions["mean-profile"] = spatial.assign(PredictedSpeed_kmh=spatial["MeanProfileSpeed_kmh"])
+    spatial = SPATIAL_NAMES.intersection(selected)
+    if spatial:
+        raw, metadata, observations = load_profile_data(args.data_dir)
+        reference = args.geometry_lap if args.geometry_lap is not None else metadata["LapNumber"].min()
+        distance, geometry = track_features(select_laps(raw, [reference]))
+        profiles = make_profiles(select_laps(metadata, args.laps), observations, distance, geometry)
+        for name in spatial:
+            predictions[name] = evaluate_spatial(models[name], profiles, distance, reference)
 
     for name in selected:
         frame = predictions[name]
@@ -166,10 +230,12 @@ def evaluate_models(args, selected, checkpoint_paths):
             )
         metrics[name]["ModelID"] = name
 
+    timeline = speeds_by_time(telemetry, predictions, selected)
     args.output_dir.mkdir(parents=True)
     for name in selected:
         predictions[name].to_csv(args.output_dir / f"{name}_predictions.csv", index=False)
     scores = pd.concat([metrics[name] for name in selected], ignore_index=True)
     scores.to_csv(args.output_dir / "metrics.csv", index=False)
+    timeline.to_csv(args.output_dir / "speeds_by_time.csv", index=False)
     print(scores.to_string(index=False))
     print(f"Saved evaluation in {args.output_dir}")

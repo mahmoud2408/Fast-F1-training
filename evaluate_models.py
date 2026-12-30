@@ -5,9 +5,7 @@ import csv
 import json
 from pathlib import Path
 
-from model_comparison.checkpoints import (
-    BASELINE_SOURCES, CHECKPOINT_FOLDERS, ENSEMBLE_MEMBERS, MODELS, checkpoint_path,
-)
+from model_comparison.checkpoints import MODELS
 
 ROOT = Path(__file__).resolve().parent
 RACE_FIELDS = {"year": "Year", "grand_prix": "GrandPrix", "session": "Session", "driver": "Driver"}
@@ -84,18 +82,9 @@ def run_evaluation(args: argparse.Namespace) -> None:
         args.input_hz = 100
 
     selected = tuple(dict.fromkeys(args.model or MODELS))
-    needed = set(selected)
-    if "ensemble" in needed:
-        needed.update(ENSEMBLE_MEMBERS)
-    if "mean-profile" in needed:
-        needed.add("spatial-cnn-bilstm")
-    needed.update(BASELINE_SOURCES[name] for name in selected if name in BASELINE_SOURCES)
-    paths = {name: checkpoint_path(args.checkpoints, name)
-             for name in CHECKPOINT_FOLDERS if name in needed}
-
     from model_comparison.inference import evaluate_models
 
-    evaluate_models(args, selected, paths)
+    evaluate_models(args, selected)
 
 
 def main() -> None:
