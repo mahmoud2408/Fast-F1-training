@@ -17,3 +17,6 @@ __pycache__/
 *.pt
 *.pth
 /runs/
+
+# Local PDF report generator
+/model_comparison/report.py
