@@ -16,12 +16,17 @@ __pycache__/
 # Trained model checkpoints
 *.pt
 *.pth
-/runs/
 
-# Generated results, reports, figures and temporary files
-/results/
-/figures/
-/output/
+# Keep run tables and figures in Git
+/runs/**
+!/runs/**/
+!/runs/**/*.csv
+!/runs/**/*.csv.gz
+!/runs/**/*.png
+
+# Local reports, exports and temporary files
+/output/*
+!/output/monza-2024/
 /tmp/
 
 # Local PDF report tooling
