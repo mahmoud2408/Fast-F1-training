@@ -18,5 +18,12 @@ __pycache__/
 *.pth
 /runs/
 
-# Local PDF report generator
+# Generated results, reports, figures and temporary files
+/results/
+/figures/
+/output/
+/tmp/
+
+# Local PDF report tooling
 /model_comparison/report.py
+/model_comparison/report_requirements.txt

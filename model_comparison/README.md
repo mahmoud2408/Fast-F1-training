@@ -34,8 +34,12 @@ The telemetry is interpolated offline. The scores describe these saved test runs
 
 `figures/model_comparison/` contains the overall one-step comparison, a heatmap of MAE by test lap, the Seq2Seq error by horizon, the historical ARIMA/ARIMAX comparisons, and the spatial profile comparison.
 
-## PDF report
+## External validation
 
-The English PDF includes architecture diagrams, the Monza 2022 experiments, and external validation on Monza 2024. The direct 2022 ARIMA/LSTM comparison uses 7,492 shared targets. The across-model rankings use 7,411 targets in 2022 and 25,041 in 2024. The report comments on each model across editions and includes separate comparisons for Seq2Seq and the full-lap spatial profiles.
+After evaluating a race, run the external comparison from the project root:
 
-The [combined PDF](../output/pdf/model_evaluation_report_monza_2022_2024.pdf) draws on the saved 2022 comparisons and the figures and matched scores in `output/monza-2024/`. See the [external validation notes](../output/monza-2024/README.md) for the source data and evaluation commands.
+```powershell
+.\.venv\Scripts\python.exe -m model_comparison.external_session --help
+```
+
+Generated reports, tables, figures and checkpoints are stored locally. See the [project README](../README.md#run-and-reuse-all-models) for training and evaluation commands.
